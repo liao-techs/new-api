@@ -21,6 +21,8 @@ import { useEffect, useMemo, useRef } from 'react'
 
 import { cn } from '@/lib/utils'
 
+import { getIsolatedIframeSandbox } from './html-content-sandbox'
+
 /**
  * - `inline`: strict DOMPurify defaults, rendered with prose typography.
  * - `isolated`: rich admin HTML (styles, media, new-tab links) rendered in a
@@ -36,9 +38,6 @@ interface HtmlContentProps {
   className?: string
   variant?: HtmlContentVariant
 }
-
-const isolatedContentSandbox =
-  'allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation'
 
 const isolatedContentBaseStyles = `
 <style>
@@ -115,7 +114,10 @@ function hardenRichHtml(html: string): string {
 
   template.content.querySelectorAll('iframe').forEach((frame) => {
     frame.removeAttribute('srcdoc')
-    frame.setAttribute('sandbox', isolatedContentSandbox)
+    frame.setAttribute(
+      'sandbox',
+      getIsolatedIframeSandbox(frame.getAttribute('src'), document.baseURI)
+    )
     frame.setAttribute('referrerpolicy', 'no-referrer')
 
     if (!frame.hasAttribute('loading')) {
