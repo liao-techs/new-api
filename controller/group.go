@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
@@ -28,9 +29,18 @@ func GetUserGroups(c *gin.Context) {
 	userGroup := ""
 	// /api/user/groups is public, so anonymous requests have no user id and use the public groups
 	if userId := c.GetInt("id"); userId > 0 {
-		userGroup, _ = model.GetUserGroup(userId, false)
+		var err error
+		userGroup, err = model.GetUserGroup(userId, false)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
 	}
-	userUsableGroups := service.GetUserUsableGroups(userGroup)
+	userUsableGroups, err := service.GetRequestUsableGroups(c, userGroup)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	for groupName, _ := range ratio_setting.GetGroupRatioCopy() {
 		// UserUsableGroups contains the groups that the user can use
 		if desc, ok := userUsableGroups[groupName]; ok {
@@ -45,7 +55,7 @@ func GetUserGroups(c *gin.Context) {
 			"ratio": "auto",
 			"desc":  setting.GetUsableGroupDescription("auto"),
 		}
-		if maxRatio, found := service.GetUserAutoGroupMaxRatio(userGroup); found {
+		if maxRatio, found := service.GetUserAutoGroupMaxRatio(userGroup, userUsableGroups); found {
 			autoGroupInfo["max_ratio"] = maxRatio
 		}
 		usableGroups["auto"] = autoGroupInfo
