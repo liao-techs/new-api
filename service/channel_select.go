@@ -122,13 +122,16 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 
 	if param.TokenGroup == "auto" {
 		userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
-		autoGroups := GetRequestAutoGroups(param.Ctx, userGroup)
+		autoGroups, groupErr := GetRequestAutoGroups(param.Ctx, userGroup)
+		if groupErr != nil {
+			return nil, param.TokenGroup, groupErr
+		}
 		if len(autoGroups) == 0 {
 			return nil, param.TokenGroup, errors.New("auto groups is not enabled")
 		}
-		autoGroups, err = FilterAutoGroupsByTokenRatioLimit(param.Ctx, userGroup, autoGroups)
+		autoGroups, err := FilterAutoGroupsByTokenRatioLimit(param.Ctx, userGroup, autoGroups)
 		if err != nil {
-			return nil, selectGroup, err
+			return nil, param.TokenGroup, err
 		}
 
 		// startGroupIndex: the group index to start searching from
@@ -347,7 +350,14 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			if affinitySatisfied {
 				if usingGroup == "auto" {
 					userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
-					autoGroups, filterErr := FilterAutoGroupsByTokenRatioLimit(c, userGroup, GetRequestAutoGroups(c, userGroup))
+					autoGroups, groupErr := GetRequestAutoGroups(c, userGroup)
+					if groupErr != nil {
+						return nil, "", &ChannelSelectError{
+							StatusCode: http.StatusInternalServerError, MessageID: i18n.MsgDatabaseError,
+						}
+					}
+					var filterErr error
+					autoGroups, filterErr = FilterAutoGroupsByTokenRatioLimit(c, userGroup, autoGroups)
 					if filterErr != nil {
 						var limitErr *TokenGroupRatioLimitError
 						if errors.As(filterErr, &limitErr) {
@@ -391,9 +401,11 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 		if channel == nil && err == nil {
 			groups := []string{usingGroup}
 			if usingGroup == "auto" {
-				groups = GetRequestAutoGroups(c, common.GetContextKeyString(c, constant.ContextKeyUserGroup))
+				groups, err = GetRequestAutoGroups(c, common.GetContextKeyString(c, constant.ContextKeyUserGroup))
 			}
-			configured, err = model.IsModelConfiguredForGroups(groups, modelName)
+			if err == nil {
+				configured, err = model.IsModelConfiguredForGroups(groups, modelName)
+			}
 		}
 		if err != nil {
 			var limitErr *TokenGroupRatioLimitError
