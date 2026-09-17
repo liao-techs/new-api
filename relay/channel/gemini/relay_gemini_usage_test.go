@@ -765,6 +765,11 @@ func TestGeminiStreamHandlerWithoutUsageMetadataEstimatesInlineOutput(t *testing
 			require.NotNil(t, usage)
 			assert.Equal(t, tc.wantCompletionTokens, usage.CompletionTokens)
 			assert.Equal(t, usage.PromptTokens+usage.CompletionTokens, usage.TotalTokens)
+			if tc.wantCompletionTokens == 0 {
+				assert.Zero(t, usage.PromptTokens)
+				assert.Nil(t, usage.BillingUsage)
+				return
+			}
 			require.NotNil(t, usage.BillingUsage)
 			require.NotNil(t, usage.BillingUsage.GeminiUsageMetadata)
 			assert.Equal(t, usage.CompletionTokens, usage.BillingUsage.GeminiUsageMetadata.CandidatesTokenCount)

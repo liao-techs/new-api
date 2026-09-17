@@ -173,6 +173,9 @@ func buildUsageFromGeminiResponse(c *gin.Context, info *relaycommon.RelayInfo, r
 	inlineOutput.observe(response)
 	usage := service.ResponseText2Usage(c, geminiResponseUsageText(response), info.UpstreamModelName, info.GetEstimatePromptTokens())
 	if inlineOutput.fillZeroCompletion(usage) {
+		if usage.PromptTokens == 0 {
+			usage.PromptTokens = info.GetEstimatePromptTokens()
+		}
 		usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 	}
 	attachEstimatedGeminiBillingUsage(usage)
@@ -382,6 +385,9 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 			usage = &dto.Usage{}
 		}
 		if inlineOutput.fillZeroCompletion(usage) {
+			if usage.PromptTokens == 0 {
+				usage.PromptTokens = info.GetEstimatePromptTokens()
+			}
 			usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 			common.SetContextKey(c, constant.ContextKeyLocalCountTokens, true)
 		}
@@ -660,7 +666,10 @@ func GeminiEmbeddingHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 		upstreamUsage := buildUsageFromGeminiMetadata(upstream, info.GetEstimatePromptTokens())
 		usage = &upstreamUsage
 	} else {
-		usage = service.ResponseText2Usage(c, "", info.UpstreamModelName, info.GetEstimatePromptTokens())
+		fallback := dto.Usage{PromptTokens: info.GetEstimatePromptTokens()}
+		fallback.TotalTokens = fallback.PromptTokens
+		common.SetContextKey(c, constant.ContextKeyLocalCountTokens, true)
+		usage = &fallback
 	}
 	openAIResponse.Usage = *usage
 
